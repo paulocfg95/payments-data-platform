@@ -5,12 +5,16 @@ The default local setup uses MinIO and does not need AWS.
 
 | File | Resources |
 |---|---|
-| `budget.tf` | Billing alert: email when the monthly cost goes above 1 USD |
+| `budget.tf` | Billing alert: email when the monthly cost goes above 0.01 USD |
 | `s3.tf` | Bronze bucket: public access blocked, SSE-S3 encryption, files deleted after 90 days |
 | `iam.tf` | Pipeline user and its least-privilege policy (`s3:PutObject` and `s3:GetObject` on `bronze/*` only) |
-| `imports.tf` | Import blocks: these resources were first created in the console, and Terraform takes them over |
 
 Every resource gets the tags `project = payments-data-platform` and `managed_by = terraform`.
+
+**History.** These resources were first created in the AWS console. They were then taken over
+by Terraform with `import` blocks (no resource was recreated): the first plan showed
+`7 to import, 1 to add, 4 to change, 0 to destroy`, and after the apply a new plan showed
+`No changes`. The import blocks were removed after that (see the git history).
 
 ## What stays out of Terraform, on purpose
 
@@ -44,8 +48,8 @@ terraform plan      # shows what would change; changes nothing
 terraform apply     # applies after you type "yes"
 ```
 
-The first `plan` imports the existing resources and shows the small differences (tags and
-the lifecycle rule). `terraform destroy` removes everything (empty the bucket first).
+On a new account, `apply` creates every resource. `terraform destroy` removes everything
+(empty the bucket first).
 
 CI runs `terraform fmt -check` and `terraform validate` on every pull request, without AWS
 credentials.
