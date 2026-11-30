@@ -30,3 +30,10 @@ Thumbs.db
 # Local context files for the AI coding assistant (never commit)
 CLAUDE.md
 CLAUDE.local.md
+
+# Terraform (state can hold secrets; tfvars has real values)
+infra/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/terraform.tfvars
+infra/*.tfplan
