@@ -3,18 +3,24 @@ version: 2
 models:
   - name: dim_customer
     description: >
-      Customer dimension. SYNTHETIC data (fake customers). Pseudonymized:
-      no CPF, email or name in clear text. Grain: one row per customer.
+      Customer dimension, SCD type 2. SYNTHETIC data (fake customers).
+      Pseudonymized: no CPF, email or name in clear text. A new version starts
+      when the city, state or segment changes, so facts keep the attributes the
+      customer had at the time. Rebuilt from the silver history on every run.
+      Grain: one row per customer version.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_hash, valid_from]
     columns:
       - name: customer_sk
-        description: Surrogate key (hash of customer_hash).
+        description: Surrogate key of the version (hash of customer_hash and updated_at).
         tests:
           - unique
           - not_null
       - name: customer_hash
-        description: Salted SHA-256 hash of the CPF. Natural key of the customer.
+        description: Salted SHA-256 hash of the CPF. Natural key of the customer (one per version).
         tests:
-          - unique
           - not_null
       - name: state
         description: Brazilian state code (UF).
@@ -28,6 +34,20 @@ models:
                 values: [individual, business]
       - name: created_at
         description: When the customer was created.
+      - name: valid_from
+        description: When this version started. The first known version starts at created_at.
+        tests:
+          - not_null
+      - name: valid_to
+        description: When this version ended (start of the next version). Null for the current version.
+      - name: is_current
+        description: True for the current version of the customer.
+        tests:
+          - not_null
+      - name: version_number
+        description: Version number of the customer, starting at 1.
+        tests:
+          - not_null
 
   - name: dim_date
     description: "Calendar dimension from 2024-01-01 to the end of next year. Rebuilt on every run, so the end date moves forward by itself. Grain: one row per day."
@@ -106,7 +126,7 @@ models:
           - unique
           - not_null
       - name: customer_sk
-        description: Key to dim_customer.
+        description: "Key to dim_customer: the customer version valid at transaction_at."
         tests:
           - not_null
           - relationships:

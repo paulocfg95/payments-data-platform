@@ -33,19 +33,23 @@ models:
 
   - name: stg_customers
     description: >
-      Silver layer. Latest snapshot of the SYNTHETIC customer registry (fake data),
-      pseudonymized for LGPD: CPF and email are salted SHA-256 hashes and the name
-      is removed. Grain: one row per customer.
+      Silver layer. Every version of each customer of the SYNTHETIC customer
+      registry (fake data), pseudonymized for LGPD: CPF and email are salted
+      SHA-256 hashes and the name is removed. A new version appears when the
+      city, state or segment changes. Feeds the SCD type 2 dim_customer.
+      Grain: one row per customer and updated_at.
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_hash, updated_at]
     columns:
       - name: customer_hash
         description: Salted SHA-256 hash of the CPF (digits only). Replaces the CPF.
         tests:
-          - unique
           - not_null
       - name: email_hash
         description: Salted SHA-256 hash of the email (lower case). Replaces the email.
         tests:
-          - unique
           - not_null
       - name: state
         description: Brazilian state code (UF), upper case.
@@ -63,8 +67,12 @@ models:
           - accepted_values:
               arguments:
                 values: [individual, business]
+      - name: updated_at
+        description: When this version started (the last change of the customer). Equal to created_at if the customer never changed.
+        tests:
+          - not_null
       - name: snapshot_date
-        description: Day of the registry snapshot used.
+        description: Latest raw snapshot day where this version was found.
       - name: loaded_at
         description: When the source row was loaded into raw.
 
