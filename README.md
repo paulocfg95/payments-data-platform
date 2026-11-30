@@ -70,6 +70,12 @@ files of that day.
 
 ![MinIO bronze](docs/images/minio-bronze.png)
 
+**Bronze layer on Amazon S3:** the same pipeline writing to a real S3 bucket, with only a
+config change. The pipeline uses an IAM user that can only write and read under `bronze/`
+([guide](docs/aws-s3.md)).
+
+![Amazon S3 bronze](docs/images/s3-bronze.png)
+
 **dbt lineage** (from the [data catalog](https://paulocfg95.github.io/payments-data-platform/)):
 raw sources → silver (`stg_*`) → dimensions and facts → daily summary, plus the custom tests.
 
