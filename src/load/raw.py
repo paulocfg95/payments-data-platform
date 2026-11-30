@@ -46,7 +46,16 @@ TABLE_COLUMNS: dict[str, list[str]] = {
         "fee",
         "status",
     ],
-    "customers": ["cpf", "name", "email", "state", "city", "created_at", "segment"],
+    "customers": [
+        "cpf",
+        "name",
+        "email",
+        "state",
+        "city",
+        "created_at",
+        "segment",
+        "updated_at",
+    ],
 }
 
 
