@@ -25,6 +25,15 @@ Terraform needs an AWS identity that can create S3, IAM and Budgets resources. T
 the pipeline user (it can only read and write bronze files) and **never** the root account keys.
 Keep the credentials in an AWS CLI profile (`~/.aws/`), outside the repository.
 
+Least privilege here too: [`docs/aws/terraform-operator-policy.json`](../docs/aws/terraform-operator-policy.json)
+only allows changes to this bucket, the pipeline user and policy, and the budgets. Attach it
+to a separate IAM user (for example `payments-terraform`) and use it with a CLI profile:
+
+```bash
+aws configure --profile payments-terraform
+export AWS_PROFILE=payments-terraform     # PowerShell: $env:AWS_PROFILE = "payments-terraform"
+```
+
 ## Usage
 
 ```bash
