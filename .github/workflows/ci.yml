@@ -2,6 +2,7 @@
 #
 #   lint ──┬──> tests  (pytest, with a PostgreSQL service for integration tests)
 #          └──> dbt    (sample data + dbt build: models and data tests + docs check)
+#   terraform          (fmt + validate of infra/, no AWS credentials)
 #
 # The PostgreSQL databases are temporary and only exist during the job.
 # All values below are for these throwaway databases, not real secrets.
@@ -128,3 +129,27 @@ jobs:
       # in the pull request, not after the release.
       - name: dbt docs generate
         run: bash dbt/run_dbt.sh docs generate --static
+
+  terraform:
+    name: Terraform (fmt + validate)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4.0.1
+        with:
+          terraform_version: "1.17.2"
+
+      # No AWS credentials here: -backend=false and validate only check the code.
+      - name: Check format
+        run: terraform fmt -check -recursive
+
+      - name: Init (no backend)
+        run: terraform init -backend=false -input=false
+
+      - name: Validate
+        run: terraform validate
