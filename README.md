@@ -103,6 +103,7 @@ It runs on every pull request and push, and all jobs must pass before a merge.
 | Faker | Fake customers and transactions (`pt_BR` locale) |
 | pytest, responses, moto | Unit and integration tests without network or real cloud |
 | ruff, sqlfluff | Python and SQL lint and format |
+| Terraform | AWS resources as code (bucket, IAM, billing alert), reviewed in pull requests like the rest of the code |
 | GitHub Actions | CI on every pull request; publishes the dbt docs |
 | GitHub Pages | Hosts the public data catalog |
 | Docker Compose | One command to start everything |
@@ -277,12 +278,14 @@ Every pull request and push to `develop` and `main` runs [`.github/workflows/ci.
 ```
 lint ──┬──> tests  pytest, with a temporary PostgreSQL, so integration tests run too
        └──> dbt    sample data into raw, then dbt build (models + data tests) and docs check
+terraform          fmt and validate of infra/ (runs in parallel, no AWS credentials)
 ```
 
 | Job | What it checks |
 |---|---|
 | `lint` | `ruff check`, `ruff format --check` and `sqlfluff lint` (SQL style of the dbt models) |
 | `tests` | All pytest tests, including integration tests against PostgreSQL |
+| `terraform` | `terraform fmt -check` and `terraform validate` on `infra/`, without AWS credentials |
 | `dbt` | `python -m src.load.sample_data` loads 3 days of sample data, then `dbt build` runs every model and data test, and `dbt docs generate` checks that the catalog builds |
 
 The `dbt` job does not call the BCB API: it uses a small sample of real BCB values saved in the
@@ -344,6 +347,8 @@ Then open `dbt/target/static_index.html` in the browser.
 - **CI on every pull request.** Lint (Python and SQL), pytest and `dbt build` must pass before
   a merge. Python code, SQL and data are all tested automatically.
 - **No secrets in the repo.** All credentials come from `.env` (ignored by git).
+- **Infrastructure as code.** The AWS resources live in [`infra/`](infra/README.md) (Terraform).
+  The access key and the state file stay out of git on purpose.
 - **Least privilege on AWS.** On Amazon S3 the pipeline uses its own IAM user. Its policy only
   allows `s3:PutObject` and `s3:GetObject` on `bronze/*`: it cannot list, delete, or read other
   buckets ([policy](docs/aws/bronze-pipeline-policy.json)).
@@ -388,6 +393,7 @@ tests/               pytest
 .github/workflows/   CI (lint, pytest, dbt build) and dbt docs to GitHub Pages
 .github/actions/     Shared CI steps (dbt + sample data)
 docker/airflow/      Airflow image (with dbt in its own virtual environment)
+infra/               Terraform for the optional AWS resources (S3, IAM, billing alert)
 docs/aws-s3.md       How to move bronze to Amazon S3 (with the IAM policy in docs/aws/)
 docs/images/         Screenshots used in this README
 docker-compose.yml
