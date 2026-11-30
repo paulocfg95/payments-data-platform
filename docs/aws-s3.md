@@ -32,7 +32,9 @@ Only Amazon S3 is used. No other paid service is created.
 2. **Root account.** Turn on MFA for the root user and do not use it for daily work.
 3. **Bucket.** S3 → Create bucket:
    - Name: globally unique, for example `payments-data-platform-bronze-<random>`.
-   - Region: `sa-east-1` (São Paulo), so the data stays in Brazil.
+   - Region: `sa-east-1` (São Paulo), so the data stays in Brazil. The bucket gets the
+     region selected in the console header, and it can not change later. Some accounts
+     work in a single region; then use that one. `AWS_DEFAULT_REGION` must match the bucket.
    - Keep "Block all public access" on, and default encryption SSE-S3.
 4. **Policy.** IAM → Policies → Create policy → JSON. Paste
    [`aws/bronze-pipeline-policy.json`](aws/bronze-pipeline-policy.json) and replace
