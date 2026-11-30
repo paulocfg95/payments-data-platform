@@ -22,6 +22,8 @@ Source code: [github.com/paulocfg95/payments-data-platform](https://github.com/p
 
 - **`fact_transactions`**: one row per transaction. Keys to `dim_customer`, `dim_date`,
   `dim_payment_type` and `dim_channel`.
+- **`dim_customer`**: SCD type 2, one row per customer version (`valid_from`, `valid_to`,
+  `is_current`). Each transaction points to the version valid at the time of the transaction.
 - **`fact_daily_indicators`**: one row per business day, with Selic, CDI and USD/BRL PTAX.
 - **`agg_daily_payments`**: daily summary by payment type and channel, with the indicators of the day.
 
