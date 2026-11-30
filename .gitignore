@@ -26,3 +26,7 @@ dbt/.user.yml
 Thumbs.db
 .vscode/
 .idea/
+
+# Local context files for the AI coding assistant (never commit)
+CLAUDE.md
+CLAUDE.local.md

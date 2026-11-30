@@ -30,7 +30,7 @@ models:
         description: When the customer was created.
 
   - name: dim_date
-    description: "Calendar dimension from 2024-01-01 to 2027-12-31. Grain: one row per day."
+    description: "Calendar dimension from 2024-01-01 to the end of next year. Rebuilt on every run, so the end date moves forward by itself. Grain: one row per day."
     columns:
       - name: date_sk
         description: Date key as an integer in the format YYYYMMDD.
