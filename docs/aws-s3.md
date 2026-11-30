@@ -25,6 +25,12 @@ Only Amazon S3 is used. No other paid service is created.
 | Default encryption (SSE-S3) | Files are encrypted at rest |
 | Keys only in `.env` (ignored by git) | No credentials in the repository |
 
+## Infrastructure as code
+
+The bucket, the IAM policy and user, and the billing alert are also described in Terraform,
+in [`infra/`](../infra/README.md). The console steps below show what each resource does;
+Terraform creates (or imports) the same resources with one command.
+
 ## Step by step (AWS console)
 
 1. **Billing alert.** Billing and Cost Management → Budgets → Create budget → use the
