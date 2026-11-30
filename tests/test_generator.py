@@ -2,11 +2,16 @@
 
 import hashlib
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
-from src.generate.customers import CUSTOMER_COUNT, generate_customers
+from src.generate.customers import (
+    CHANGES_FROM,
+    CUSTOMER_COUNT,
+    customers_on,
+    generate_customers,
+)
 from src.generate.transactions import (
     CHANNELS,
     MAX_TRANSACTIONS,
@@ -61,6 +66,49 @@ def test_customers_schema_and_values(customers):
 def test_customer_cpf_and_email_are_unique(customers):
     assert len({c["cpf"] for c in customers}) == len(customers)
     assert len({c["email"] for c in customers}) == len(customers)
+
+
+# ---------- customer changes (SCD type 2 source) ----------
+
+FIXED_FIELDS = ("cpf", "name", "email", "created_at")
+
+
+def test_no_changes_before_changes_from(customers):
+    before = customers_on(CHANGES_FROM - timedelta(days=1))
+    assert [{k: v for k, v in c.items() if k != "updated_at"} for c in before] == customers
+    assert all(c["updated_at"] == c["created_at"] for c in before)
+
+
+def test_customers_on_is_deterministic():
+    assert customers_on(DAY) == customers_on(DAY)
+
+
+def test_customers_change_over_time(customers):
+    on_day = customers_on(DAY)
+    next_day = (DAY + timedelta(days=1)).isoformat()
+    changed = [c for c in on_day if c["updated_at"] != c["created_at"]]
+    assert changed, "some customers should have changed since CHANGES_FROM"
+    for base, current in zip(customers, on_day, strict=True):
+        # Identity fields never change; only city, state and segment do.
+        assert all(base[f] == current[f] for f in FIXED_FIELDS)
+        assert current["created_at"] <= current["updated_at"] < next_day
+
+
+def test_next_day_only_changes_customers_updated_that_day():
+    """The snapshot of a day is the previous snapshot plus the changes of that day.
+    This is what makes backfills in any order give the same history."""
+    today, tomorrow = customers_on(DAY), customers_on(DAY + timedelta(days=1))
+    next_day = (DAY + timedelta(days=1)).isoformat()
+    for old, new in zip(today, tomorrow, strict=True):
+        if old != new:
+            assert new["updated_at"].startswith(next_day)
+            assert new["updated_at"] > old["updated_at"]
+
+
+def test_segment_changes_only_go_to_business(customers):
+    for base, current in zip(customers, customers_on(DAY), strict=True):
+        if base["segment"] != current["segment"]:
+            assert (base["segment"], current["segment"]) == ("individual", "business")
 
 
 # ---------- transactions ----------
@@ -154,3 +202,9 @@ def test_output_is_the_same_on_every_machine(customers):
     Update the values only when the generator is changed on purpose."""
     assert _digest(customers) == "282a575ac7ba4b7b"
     assert _digest(generate_transactions(date(2026, 11, 4), customers)) == "0103bedfac907b07"
+    assert _digest(customers_on(date(2026, 11, 5))) == "312f3b584229f0cb"
+
+
+def test_transactions_do_not_depend_on_customer_changes(customers):
+    """Transactions only use cpf and created_at, which never change."""
+    assert generate_transactions(DAY, customers_on(DAY)) == generate_transactions(DAY, customers)
