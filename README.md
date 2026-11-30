@@ -70,6 +70,12 @@ files of that day.
 
 ![MinIO bronze](docs/images/minio-bronze.png)
 
+**Bronze layer on Amazon S3:** the same pipeline writing to a real S3 bucket, with only a
+config change. The pipeline uses an IAM user that can only write and read under `bronze/`
+([guide](docs/aws-s3.md)).
+
+![Amazon S3 bronze](docs/images/s3-bronze.png)
+
 **dbt lineage** (from the [data catalog](https://paulocfg95.github.io/payments-data-platform/)):
 raw sources → silver (`stg_*`) → dimensions and facts → daily summary, plus the custom tests.
 
@@ -91,7 +97,7 @@ It runs on every pull request and push, and all jobs must pass before a merge.
 |---|---|
 | Python 3.12 | Extraction, generation and load code in small, testable modules |
 | Apache Airflow 3.3 | Daily scheduling, retries, backfill, and Assets (data-aware scheduling) |
-| MinIO (local S3) | Bronze layer with the same API as Amazon S3. The code uses boto3, so switching to S3 only changes env vars |
+| MinIO (local S3) / Amazon S3 | Bronze layer. MinIO by default; Amazon S3 with a config change, because the code uses boto3 ([guide](docs/aws-s3.md)) |
 | PostgreSQL 16 | Data warehouse (raw, staging, marts) and Airflow metadata |
 | dbt 1.11 + dbt_utils | SQL transformations, data tests, documentation and lineage |
 | Faker | Fake customers and transactions (`pt_BR` locale) |
@@ -205,6 +211,14 @@ docker compose up -d --build
 | Warehouse | `localhost:5433`, database `warehouse` |
 
 Ports can be changed in `.env` (`AIRFLOW_PORT`, `WAREHOUSE_PORT`).
+
+**Bronze on Amazon S3 (optional).** Leave `S3_ENDPOINT_URL` empty and set the bucket, region
+and the keys of a least-privilege IAM user in `.env`. Step by step, with the IAM policy:
+[docs/aws-s3.md](docs/aws-s3.md). Check the connection with:
+
+```bash
+docker compose exec airflow-scheduler python -m src.load.storage_check
+```
 
 | DAG | Schedule | Does |
 |---|---|---|
@@ -330,6 +344,9 @@ Then open `dbt/target/static_index.html` in the browser.
 - **CI on every pull request.** Lint (Python and SQL), pytest and `dbt build` must pass before
   a merge. Python code, SQL and data are all tested automatically.
 - **No secrets in the repo.** All credentials come from `.env` (ignored by git).
+- **Least privilege on AWS.** On Amazon S3 the pipeline uses its own IAM user. Its policy only
+  allows `s3:PutObject` and `s3:GetObject` on `bronze/*`: it cannot list, delete, or read other
+  buckets ([policy](docs/aws/bronze-pipeline-policy.json)).
 - **MinIO image.** The official MinIO images are no longer published, so the project uses
   the Chainguard build, pinned by sha256 digest.
 
@@ -351,8 +368,7 @@ BCB indicators are real public data.
 
 Possible next steps:
 
-- **Bronze on Amazon S3.** The code already uses boto3 (S3 API); switching from MinIO is a
-  configuration change, plus an IAM policy that only allows access to the bucket.
+- **Query bronze with Amazon Athena**, when bronze is on S3.
 - **Holidays in `dim_date`**, from a public holiday calendar.
 - **Data freshness checks** with `dbt source freshness`.
 - **Bigger volumes** with Spark or Databricks, keeping the same bronze, silver and gold layers.
@@ -363,7 +379,7 @@ Possible next steps:
 airflow/dags/        Airflow DAGs (ingest_bcb, generate_transactions, transform_dbt)
 src/extract/         BCB API client and ingestion job
 src/generate/        Synthetic customer and transaction generator
-src/load/            Bronze writer (S3 / MinIO) and raw loader (PostgreSQL)
+src/load/            Bronze writer (S3 / MinIO), storage check and raw loader (PostgreSQL)
 dbt/models/staging/  Silver layer (stg_*)
 dbt/models/marts/    Gold layer (star schema)
 dbt/seeds/           Reference data (payment types, channels)
@@ -372,6 +388,7 @@ tests/               pytest
 .github/workflows/   CI (lint, pytest, dbt build) and dbt docs to GitHub Pages
 .github/actions/     Shared CI steps (dbt + sample data)
 docker/airflow/      Airflow image (with dbt in its own virtual environment)
+docs/aws-s3.md       How to move bronze to Amazon S3 (with the IAM policy in docs/aws/)
 docs/images/         Screenshots used in this README
 docker-compose.yml
 ```
