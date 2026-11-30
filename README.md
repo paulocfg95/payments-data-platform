@@ -142,7 +142,7 @@ erDiagram
 | `fact_transactions` | **one row per transaction** | `amount`, `fee`, `status`, `is_approved`. Incremental (unique key `transaction_id`) |
 | `fact_daily_indicators` | one row per business day | `selic_rate`, `cdi_rate`, `usd_brl_ptax`. Incremental (unique key `date_sk`) |
 | `dim_customer` | one row per customer | Pseudonymized: `customer_hash`, `state`, `city`, `segment`, `created_at` |
-| `dim_date` | one row per day (2024 to 2027) | `date_sk` as `YYYYMMDD`, `is_weekend`, quarter, day of week |
+| `dim_date` | one row per day (2024 to the end of next year) | `date_sk` as `YYYYMMDD`, `is_weekend`, quarter, day of week. The end date moves forward on every run |
 | `dim_payment_type` | one row per payment type | From a dbt seed, with description |
 | `dim_channel` | one row per channel | From a dbt seed, with description |
 | `agg_daily_payments` | one row per day, payment type and channel | Counts, approval rate, amount, fee revenue, and the BCB indicators of the day |
@@ -347,3 +347,7 @@ docker/airflow/      Airflow image (with dbt in its own virtual environment)
 docs/images/         Screenshots used in this README
 docker-compose.yml
 ```
+
+## License
+
+[MIT](LICENSE)
