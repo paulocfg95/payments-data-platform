@@ -117,8 +117,13 @@ URL: `https://api.bcb.gov.br/dados/serie/bcdata.sgs.{code}/dados?formato=json&da
 
 | File | Content |
 |---|---|
-| `bronze/customers/dt=YYYY-MM-DD/customers.json` | Fixed registry of 500 customers (`cpf`, `name`, `email`, `state`, `city`, `created_at`, `segment`) |
+| `bronze/customers/dt=YYYY-MM-DD/customers.json` | Registry of 500 customers at the end of the day (`cpf`, `name`, `email`, `state`, `city`, `created_at`, `segment`, `updated_at`) |
 | `bronze/transactions/dt=YYYY-MM-DD/transactions.json` | 800 to 1,500 transactions per day (`transaction_id`, `customer_cpf`, `transaction_at`, `payment_type`, `channel`, `amount`, `fee`, `status`) |
+
+From 2026-10-01, about 3 customers change every day: they move to another city or change
+from `individual` to `business`. `updated_at` is the time of the last change. These changes
+feed the SCD type 2 customer dimension. The snapshot of a day only depends on that day, so
+backfills in any order give the same history.
 
 About 1% of the transactions are duplicated and about 0.5% have a null `customer_cpf` or
 `amount`, on purpose. The silver layer cleans them and the data tests check the result.
@@ -141,7 +146,7 @@ erDiagram
 |---|---|---|
 | `fact_transactions` | **one row per transaction** | `amount`, `fee`, `status`, `is_approved`. Incremental (unique key `transaction_id`) |
 | `fact_daily_indicators` | one row per business day | `selic_rate`, `cdi_rate`, `usd_brl_ptax`. Incremental (unique key `date_sk`) |
-| `dim_customer` | one row per customer | Pseudonymized: `customer_hash`, `state`, `city`, `segment`, `created_at` |
+| `dim_customer` | **one row per customer version** (SCD type 2) | Pseudonymized: `customer_hash`, `state`, `city`, `segment`, `valid_from`, `valid_to`, `is_current` |
 | `dim_date` | one row per day (2024 to the end of next year) | `date_sk` as `YYYYMMDD`, `is_weekend`, quarter, day of week. The end date moves forward on every run |
 | `dim_payment_type` | one row per payment type | From a dbt seed, with description |
 | `dim_channel` | one row per channel | From a dbt seed, with description |
@@ -149,6 +154,23 @@ erDiagram
 
 Surrogate keys are made with `dbt_utils.generate_surrogate_key` (a hash of the natural key), so
 they are the same in every run. This matters for the incremental fact tables.
+
+### Customer history (SCD type 2)
+
+`dim_customer` keeps every version of a customer. When a customer moves to another city, the
+old version gets a `valid_to` and a new version starts. `fact_transactions` joins each
+transaction to the version that was valid at `transaction_at` (point-in-time join), so a
+purchase made before the move keeps the old city.
+
+```sql
+-- How a version ends: the start of the next version (window function)
+lead(updated_at) over (partition by customer_hash order by updated_at) as valid_to
+```
+
+The history is **rebuilt from raw on every run**, not with a dbt snapshot. Raw keeps the full
+registry of every day, so the dimension does not depend on the order of the runs: backfills
+and full refreshes give the same result, and CI shows the history too. A dbt snapshot would
+be the right tool if the source did not keep history.
 
 ### Data tests (dbt)
 
@@ -159,6 +181,10 @@ they are the same in every run. This matters for the incremental fact tables.
   and `approval_rate`.
 - `assert_stg_transactions_match_raw`: silver has exactly one row per distinct valid transaction in raw.
 - `assert_no_personal_data_after_raw`: no column named `cpf`, `email` or `name` exists in silver or gold.
+- `assert_dim_customer_scd2_is_valid`: each customer has exactly one current version, and its
+  versions have no gaps or overlaps.
+- `assert_fact_transactions_use_customer_version_at_time`: each transaction points to the
+  customer version valid at `transaction_at`.
 
 ## How to run locally
 
@@ -286,6 +312,8 @@ Then open `dbt/target/static_index.html` in the browser.
   reaches PostgreSQL as a session setting (`PGOPTIONS`), read with `current_setting()`. So the
   salt never appears in the dbt code, compiled SQL, logs or docs. A dbt test fails if a column
   with personal data exists after the raw layer.
+- **SCD type 2 from raw history.** `dim_customer` is rebuilt from the daily snapshots in raw
+  with window functions, so the history survives backfills and full refreshes.
 - **Raw as text.** The raw layer does not convert types, so a bad value never breaks the load.
 - **Deterministic generator.** The random seed is the processing date (`20261105`), so the
   same day always produces the same transactions. A golden test checks that the output is
@@ -318,13 +346,13 @@ BCB indicators are real public data.
   schema, data tests, pseudonymization of CPF and email (LGPD).
 - **Phase 3 (done):** GitHub Actions CI (ruff, sqlfluff, pytest, `dbt build`), `dbt docs`
   catalog and lineage on GitHub Pages, diagrams and screenshots.
+- **v1.1 (done):** customer changes in the generator and SCD type 2 `dim_customer`, with a
+  point-in-time join in `fact_transactions`.
 
 Possible next steps:
 
 - **Bronze on Amazon S3.** The code already uses boto3 (S3 API); switching from MinIO is a
   configuration change, plus an IAM policy that only allows access to the bucket.
-- **SCD type 2 for customers** (`valid_from`, `valid_to`, `is_current`) to keep the history of
-  changes such as a new city or segment.
 - **Holidays in `dim_date`**, from a public holiday calendar.
 - **Data freshness checks** with `dbt source freshness`.
 - **Bigger volumes** with Spark or Databricks, keeping the same bronze, silver and gold layers.

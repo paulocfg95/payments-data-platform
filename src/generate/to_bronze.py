@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import date
 
-from src.generate.customers import generate_customers
+from src.generate.customers import customers_on
 from src.generate.transactions import generate_transactions
 from src.load.bronze import build_bronze_key, write_json
 
@@ -15,10 +15,13 @@ logger = logging.getLogger(__name__)
 def generate_day_to_bronze(day: date, s3_client, bucket: str) -> dict[str, str]:
     """Write the customer snapshot and the transactions of `day` to bronze.
 
+    The customer snapshot is the registry at the end of `day`, with the
+    changes of that day (see customers_on).
+
     Both files go to the daily partition and are replaced on a re-run.
     Returns the written keys by source name.
     """
-    customers = generate_customers()
+    customers = customers_on(day)
     transactions = generate_transactions(day, customers)
 
     keys = {

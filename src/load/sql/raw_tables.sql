@@ -39,10 +39,15 @@ CREATE TABLE IF NOT EXISTS {schema}.customers (
     city            text,
     created_at      text,
     segment         text,
+    updated_at      text,
     dt              date not null,
     source_file     text not null,
     loaded_at       timestamptz not null default now()
 );
+
+-- Added in v1.1 (customer changes for SCD type 2). Tables created before
+-- that version get the column here. Old rows keep it NULL.
+ALTER TABLE {schema}.customers ADD COLUMN IF NOT EXISTS updated_at text;
 
 CREATE INDEX IF NOT EXISTS bcb_sgs_dt_idx ON {schema}.bcb_sgs (dt);
 CREATE INDEX IF NOT EXISTS transactions_dt_idx ON {schema}.transactions (dt);

@@ -5,6 +5,8 @@
 -- loaded_at, so they are processed again and replaced (unique_key).
 -- Dimension joins are LEFT JOINs: a missing dimension row gives a null key,
 -- which the not_null and relationships tests catch, instead of losing rows.
+-- dim_customer is SCD type 2: each transaction gets the customer version that
+-- was valid at transaction_at (point-in-time join).
 
 {{
     config(
@@ -41,7 +43,10 @@ select
     t.loaded_at
 from transactions as t
 left join {{ ref('dim_customer') }} as c
-    on t.customer_hash = c.customer_hash
+    on
+        t.customer_hash = c.customer_hash
+        and t.transaction_at >= c.valid_from
+        and (t.transaction_at < c.valid_to or c.valid_to is null)
 left join {{ ref('dim_payment_type') }} as p
     on t.payment_type = p.payment_type
 left join {{ ref('dim_channel') }} as ch

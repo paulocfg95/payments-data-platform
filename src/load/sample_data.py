@@ -19,7 +19,7 @@ from datetime import date
 from pathlib import Path
 
 from src.extract.bcb_to_bronze import SOURCE_NAME as BCB_SOURCE
-from src.generate.customers import generate_customers
+from src.generate.customers import customers_on
 from src.generate.transactions import generate_transactions
 from src.load.bronze import build_bronze_key
 from src.load.raw import (
@@ -51,9 +51,9 @@ def sample_days() -> list[date]:
 def sample_files() -> list[tuple[str, list[dict]]]:
     """Return (bronze key, payload) pairs, as if they were read from bronze."""
     files = []
-    customers = generate_customers()
     for day_text, series in sorted(_bcb_sample().items()):
         day = date.fromisoformat(day_text)
+        customers = customers_on(day)
         for series_name, rows in sorted(series.items()):
             files.append((build_bronze_key(BCB_SOURCE, day, f"{series_name}.json"), rows))
         files.append((build_bronze_key("customers", day, "customers.json"), customers))
