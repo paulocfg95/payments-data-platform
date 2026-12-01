@@ -1,0 +1,3 @@
+# Athena queries use the Athena (Trino) dialect instead of PostgreSQL.
+[sqlfluff]
+dialect = athena
