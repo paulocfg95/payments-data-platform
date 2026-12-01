@@ -27,7 +27,7 @@ See [Roadmap](#roadmap).
 flowchart LR
     bcb["Banco Central SGS API<br/>real public data"] --> ingest["ingest_bcb<br/>Airflow DAG"]
     faker["Faker generator<br/>fake data"] --> gen["generate_transactions<br/>Airflow DAG"]
-    ingest --> bronze[("bronze<br/>MinIO / S3<br/>JSON by day")]
+    ingest --> bronze[("bronze<br/>MinIO / S3<br/>JSON + Parquet by day")]
     gen --> bronze
     bronze --> raw[("raw<br/>PostgreSQL<br/>text tables by day")]
     raw -- "Airflow Assets" --> dbt["transform_dbt<br/>Airflow DAG"]
@@ -38,7 +38,7 @@ flowchart LR
 
 | Layer | Where | What |
 |---|---|---|
-| bronze | MinIO (`bronze/<source>/dt=YYYY-MM-DD/<file>.json`) | Data as it came from the source |
+| bronze | MinIO or Amazon S3 (`bronze/<source>/dt=YYYY-MM-DD/<file>.json`) | Data as it came from the source. A Parquet copy goes to `bronze/parquet/<source>/dt=YYYY-MM-DD/` for SQL on the data lake |
 | raw | PostgreSQL schema `raw` | Faithful copy of bronze, all columns `text` |
 | silver | PostgreSQL schema `staging` (dbt `stg_*`) | Clean, typed, deduplicated, pseudonymized |
 | gold | PostgreSQL schema `marts` (dbt) | Star schema ready for analysis |
@@ -331,6 +331,12 @@ Then open `dbt/target/static_index.html` in the browser.
   with personal data exists after the raw layer.
 - **SCD type 2 from raw history.** `dim_customer` is rebuilt from the daily snapshots in raw
   with window functions, so the history survives backfills and full refreshes.
+- **Parquet copy in bronze.** Each bronze JSON file also gets a Parquet copy (columnar and
+  compressed), in its own prefix `bronze/parquet/`, because a query engine reads every file in
+  a table folder. The JSON stays the source of truth for the raw layer. Each source has a fixed
+  schema, so a day with an all-null column does not change the types. The transactions file is
+  about 70% smaller in Parquet; very small files (one BCB row) are larger, because Parquet
+  stores the schema in every file.
 - **Raw as text.** The raw layer does not convert types, so a bad value never breaks the load.
 - **Deterministic generator.** The random seed is the processing date (`20261105`), so the
   same day always produces the same transactions. A golden test checks that the output is
@@ -384,7 +390,7 @@ Possible next steps:
 airflow/dags/        Airflow DAGs (ingest_bcb, generate_transactions, transform_dbt)
 src/extract/         BCB API client and ingestion job
 src/generate/        Synthetic customer and transaction generator
-src/load/            Bronze writer (S3 / MinIO), storage check and raw loader (PostgreSQL)
+src/load/            Bronze writer (JSON + Parquet, S3 / MinIO), storage check and raw loader (PostgreSQL)
 dbt/models/staging/  Silver layer (stg_*)
 dbt/models/marts/    Gold layer (star schema)
 dbt/seeds/           Reference data (payment types, channels)
