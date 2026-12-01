@@ -2,3 +2,4 @@
 region       = "us-east-2"
 bucket_name  = "payments-data-platform-bronze-01"
 budget_email = "you@example.com"
+athena_results_bucket_name = "payments-data-platform-athena-results-01"
