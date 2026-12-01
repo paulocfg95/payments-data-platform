@@ -55,7 +55,7 @@ jobs:
         run: ruff format --check .
 
       - name: SQL lint
-        run: sqlfluff lint dbt/models dbt/tests
+        run: sqlfluff lint dbt/models dbt/tests infra/athena
 
   tests:
     name: Tests (pytest)

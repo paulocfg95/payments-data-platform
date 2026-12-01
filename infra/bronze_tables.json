@@ -1,0 +1,28 @@
+{
+  "_comment": "Columns of the Glue tables over bronze/parquet/. Must match SCHEMAS in src/load/parquet.py (checked by tests/test_glue_tables.py).",
+  "bcb_sgs": [
+    {"name": "series_name", "type": "string"},
+    {"name": "data", "type": "string"},
+    {"name": "valor", "type": "string"}
+  ],
+  "customers": [
+    {"name": "cpf", "type": "string"},
+    {"name": "name", "type": "string"},
+    {"name": "email", "type": "string"},
+    {"name": "state", "type": "string"},
+    {"name": "city", "type": "string"},
+    {"name": "created_at", "type": "string"},
+    {"name": "segment", "type": "string"},
+    {"name": "updated_at", "type": "string"}
+  ],
+  "transactions": [
+    {"name": "transaction_id", "type": "string"},
+    {"name": "customer_cpf", "type": "string"},
+    {"name": "transaction_at", "type": "string"},
+    {"name": "payment_type", "type": "string"},
+    {"name": "channel", "type": "string"},
+    {"name": "amount", "type": "double"},
+    {"name": "fee", "type": "double"},
+    {"name": "status", "type": "string"}
+  ]
+}
