@@ -34,7 +34,12 @@ flowchart LR
     dbt --> silver[("silver<br/>dbt staging<br/>clean, typed, pseudonymized")]
     silver --> gold[("gold<br/>dbt marts<br/>star schema")]
     gold --> docs["dbt docs<br/>GitHub Pages"]
+    bronze -. "Parquet copy" .-> glue["Glue Data Catalog<br/>table definitions"]
+    glue --> athena["Amazon Athena<br/>SQL on the data lake"]
 ```
+
+The dotted path is optional and only runs when bronze is on Amazon S3. The AWS resources
+(bucket, IAM, Glue tables, Athena workgroup, billing alert) are Terraform code in [`infra/`](infra/README.md).
 
 | Layer | Where | What |
 |---|---|---|
@@ -103,7 +108,9 @@ It runs on every pull request and push, and all jobs must pass before a merge.
 | Faker | Fake customers and transactions (`pt_BR` locale) |
 | pytest, responses, moto | Unit and integration tests without network or real cloud |
 | ruff, sqlfluff | Python and SQL lint and format |
-| Terraform | AWS resources as code (bucket, IAM, billing alert), reviewed in pull requests like the rest of the code |
+| Terraform | AWS resources as code (buckets, IAM, Glue, Athena, billing alert), reviewed in pull requests like the rest of the code |
+| Glue Data Catalog + Athena | SQL directly on the bronze Parquet files in S3, without loading them anywhere. Pay per query, with a limit per query |
+| pyarrow | Parquet copy of the bronze files, with a fixed schema per source |
 | GitHub Actions | CI on every pull request; publishes the dbt docs |
 | GitHub Pages | Hosts the public data catalog |
 | Docker Compose | One command to start everything |
@@ -263,13 +270,26 @@ python -m venv .venv
 pip install -r requirements-dev.txt
 ruff check .
 ruff format --check .
-sqlfluff lint dbt/models dbt/tests
+sqlfluff lint dbt/models dbt/tests infra/athena
 pytest
 ```
 
 Tests marked `integration` use the warehouse from Docker Compose (schema `raw_test`, dropped
 after each test). If the warehouse is not running, they are skipped. To run only unit tests:
 `pytest -m "not integration"`.
+
+### Query the data lake with Athena (optional, AWS)
+
+With bronze on S3, the Parquet copy can be queried with SQL in Amazon Athena, without loading
+it anywhere. In the Athena console, choose the workgroup **`payments`** and the database
+**`payments_bronze`**. Three example queries are saved in the workgroup (SQL in
+[`infra/athena/`](infra/athena/)):
+
+| Query | Shows |
+|---|---|
+| `daily_payments_by_type` | Daily count and amount by payment type |
+| `bronze_quality_checks` | Duplicates and nulls per day, before the silver layer cleans them |
+| `approved_amount_and_selic` | Approved amount per day next to the Selic rate of the same day |
 
 ## CI (GitHub Actions)
 
@@ -283,7 +303,7 @@ terraform          fmt and validate of infra/ (runs in parallel, no AWS credenti
 
 | Job | What it checks |
 |---|---|
-| `lint` | `ruff check`, `ruff format --check` and `sqlfluff lint` (SQL style of the dbt models) |
+| `lint` | `ruff check`, `ruff format --check` and `sqlfluff lint` (SQL style of the dbt models and the Athena queries) |
 | `tests` | All pytest tests, including integration tests against PostgreSQL |
 | `terraform` | `terraform fmt -check` and `terraform validate` on `infra/`, without AWS credentials |
 | `dbt` | `python -m src.load.sample_data` loads 3 days of sample data, then `dbt build` runs every model and data test, and `dbt docs generate` checks that the catalog builds |
@@ -337,6 +357,12 @@ Then open `dbt/target/static_index.html` in the browser.
   schema, so a day with an all-null column does not change the types. The transactions file is
   about 70% smaller in Parquet; very small files (one BCB row) are larger, because Parquet
   stores the schema in every file.
+- **Athena without a crawler.** The Glue tables are Terraform code, and their columns come from
+  one file (`infra/bronze_tables.json`) that a pytest test compares with the Parquet schemas.
+  Partitions use **partition projection**: Athena computes them from a date rule at query time,
+  so a new day can be queried at once, without a Glue Crawler or `MSCK REPAIR TABLE`.
+- **Cost control on AWS.** A billing alert at 0.01 USD, a 90-day lifecycle rule on bronze, a
+  7-day rule on Athena results, and a 10 MB limit per Athena query (enforced by the workgroup).
 - **Raw as text.** The raw layer does not convert types, so a bad value never breaks the load.
 - **Deterministic generator.** The random seed is the processing date (`20261105`), so the
   same day always produces the same transactions. A golden test checks that the output is
@@ -379,7 +405,6 @@ BCB indicators are real public data.
 
 Possible next steps:
 
-- **Query bronze with Amazon Athena**, when bronze is on S3.
 - **Holidays in `dim_date`**, from a public holiday calendar.
 - **Data freshness checks** with `dbt source freshness`.
 - **Bigger volumes** with Spark or Databricks, keeping the same bronze, silver and gold layers.
@@ -399,7 +424,8 @@ tests/               pytest
 .github/workflows/   CI (lint, pytest, dbt build) and dbt docs to GitHub Pages
 .github/actions/     Shared CI steps (dbt + sample data)
 docker/airflow/      Airflow image (with dbt in its own virtual environment)
-infra/               Terraform for the optional AWS resources (S3, IAM, billing alert)
+infra/               Terraform for the optional AWS resources (S3, IAM, Glue, Athena, billing alert)
+infra/athena/        Example Athena queries on the bronze Parquet tables
 docs/aws-s3.md       How to move bronze to Amazon S3 (with the IAM policy in docs/aws/)
 docs/images/         Screenshots used in this README
 docker-compose.yml
