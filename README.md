@@ -9,7 +9,7 @@
 
 **Data catalog and lineage (dbt docs):** https://paulocfg95.github.io/payments-data-platform/
 
-> **Resumo (PT-BR):** Plataforma de dados de pagamentos para portfólio. Coleta indicadores reais do Banco Central (Selic, CDI e dólar PTAX) e gera transações sintéticas. Os dados passam por um data lake (bronze), um PostgreSQL (raw) e modelos dbt em star schema (silver e gold), com orquestração no Airflow, pseudonimização de dados pessoais (LGPD), testes automatizados com CI no GitHub Actions e catálogo de dados publicado.
+> **Resumo (PT-BR):** Plataforma de dados de pagamentos para portfólio. Coleta indicadores reais do Banco Central (Selic, CDI e dólar PTAX) e gera transações sintéticas. Os dados passam por um data lake (bronze, no MinIO ou no Amazon S3, em JSON e Parquet), um PostgreSQL (raw) e modelos dbt em star schema (silver e gold), com orquestração no Airflow, pseudonimização de dados pessoais (LGPD), testes automatizados com CI no GitHub Actions e catálogo de dados publicado. A parte opcional na AWS (S3, IAM, Glue Catalog e Athena) é criada com Terraform.
 
 ## What this project does
 
@@ -18,7 +18,8 @@ the Banco Central do Brasil and generates fake payment transactions, stores the 
 object storage (bronze), loads it into a PostgreSQL warehouse (raw), and models it with dbt as a
 star schema (silver and gold). Everything runs locally with `docker compose up`.
 
-**Status:** v1.0. Phases 1, 2 and 3 done (pipeline, star schema, CI and data catalog).
+**Status:** v1.4. Pipeline, star schema, CI and data catalog done, plus SCD type 2 and an
+optional AWS mode (S3, Glue Catalog and Athena, created with Terraform).
 See [Roadmap](#roadmap).
 
 ## Architecture
@@ -408,6 +409,11 @@ BCB indicators are real public data.
   catalog and lineage on GitHub Pages, diagrams and screenshots.
 - **v1.1 (done):** customer changes in the generator and SCD type 2 `dim_customer`, with a
   point-in-time join in `fact_transactions`.
+- **v1.2 (done):** bronze layer on Amazon S3, with a least-privilege IAM policy for the pipeline.
+  MinIO stays the local default.
+- **v1.3 (done):** AWS resources as code with Terraform (bucket, IAM, billing alert), checked in CI.
+- **v1.4 (done):** Parquet copy of the bronze files, Glue Data Catalog tables with partition
+  projection and an Athena workgroup with a limit per query.
 
 Possible next steps:
 
