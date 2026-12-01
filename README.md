@@ -81,6 +81,12 @@ config change. The pipeline uses an IAM user that can only write and read under 
 
 ![Amazon S3 bronze](docs/images/s3-bronze.png)
 
+**SQL on the data lake with Athena:** a saved query on the bronze Parquet tables shows the
+duplicates and nulls of each day, before the silver layer cleans them. The tables are
+partitioned by day (partition projection), and this query read only 145 KB.
+
+![Athena query](docs/images/athena-query.png)
+
 **dbt lineage** (from the [data catalog](https://paulocfg95.github.io/payments-data-platform/)):
 raw sources → silver (`stg_*`) → dimensions and facts → daily summary, plus the custom tests.
 
