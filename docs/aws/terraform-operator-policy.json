@@ -2,21 +2,24 @@
   "Version": "2012-10-17",
   "Statement": [
     {
-      "Sid": "ManageBronzeBucket",
+      "Sid": "ManageProjectBuckets",
       "Effect": "Allow",
       "Action": "s3:*",
       "Resource": [
         "arn:aws:s3:::YOUR-BUCKET-NAME",
-        "arn:aws:s3:::YOUR-BUCKET-NAME/*"
+        "arn:aws:s3:::YOUR-BUCKET-NAME/*",
+        "arn:aws:s3:::YOUR-ATHENA-RESULTS-BUCKET-NAME",
+        "arn:aws:s3:::YOUR-ATHENA-RESULTS-BUCKET-NAME/*"
       ]
     },
     {
-      "Sid": "ManagePipelineUserAndPolicy",
+      "Sid": "ManageProjectIam",
       "Effect": "Allow",
       "Action": "iam:*",
       "Resource": [
         "arn:aws:iam::*:user/payments-pipeline",
-        "arn:aws:iam::*:policy/payments-bronze-pipeline"
+        "arn:aws:iam::*:policy/payments-bronze-pipeline",
+        "arn:aws:iam::*:policy/payments-athena-analyst"
       ]
     },
     {
@@ -30,6 +33,35 @@
         "budgets:UntagResource"
       ],
       "Resource": "*"
+    },
+    {
+      "Sid": "ManageBronzeGlueCatalog",
+      "Effect": "Allow",
+      "Action": [
+        "glue:CreateDatabase",
+        "glue:GetDatabase",
+        "glue:UpdateDatabase",
+        "glue:DeleteDatabase",
+        "glue:CreateTable",
+        "glue:GetTable",
+        "glue:GetTables",
+        "glue:UpdateTable",
+        "glue:DeleteTable",
+        "glue:GetTags",
+        "glue:TagResource",
+        "glue:UntagResource"
+      ],
+      "Resource": [
+        "arn:aws:glue:*:*:catalog",
+        "arn:aws:glue:*:*:database/payments_bronze",
+        "arn:aws:glue:*:*:table/payments_bronze/*"
+      ]
+    },
+    {
+      "Sid": "ManagePaymentsAthenaWorkgroup",
+      "Effect": "Allow",
+      "Action": "athena:*",
+      "Resource": "arn:aws:athena:*:*:workgroup/payments"
     }
   ]
 }
