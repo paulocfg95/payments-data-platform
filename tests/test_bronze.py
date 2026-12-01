@@ -8,6 +8,7 @@ from moto import mock_aws
 
 from src.extract.bcb_to_bronze import ingest_series_day
 from src.load.bronze import build_bronze_key, read_json, write_json
+from src.load.parquet import read_parquet
 
 BUCKET = "test-datalake"
 
@@ -73,7 +74,18 @@ def test_ingest_series_day_is_idempotent(s3):
     ingest_series_day("cdi", day, bcb, s3, BUCKET)
     ingest_series_day("cdi", day, bcb, s3, BUCKET)
 
-    assert s3.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 1
+    # One JSON file and its Parquet copy, replaced on the re-run.
+    assert s3.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 2
+
+
+def test_ingest_series_day_writes_parquet_copy(s3):
+    rows = [{"data": "05/11/2026", "valor": "0.050788"}]
+    ingest_series_day("selic", date(2026, 11, 5), FakeBCBClient(rows), s3, BUCKET)
+
+    table = read_parquet(s3, BUCKET, "bronze/parquet/bcb_sgs/dt=2026-11-05/selic.parquet")
+    assert table.to_pylist() == [
+        {"series_name": "selic", "data": "05/11/2026", "valor": "0.050788"}
+    ]
 
 
 def test_ingest_series_day_writes_empty_day(s3):
@@ -101,4 +113,11 @@ def test_generate_day_to_bronze_writes_both_files(s3):
         "transactions": "bronze/transactions/dt=2026-11-05/transactions.json",
     }
     assert read_json(s3, BUCKET, keys["transactions"]) == first
-    assert s3.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 2
+    # Two JSON files and their Parquet copies.
+    assert s3.list_objects_v2(Bucket=BUCKET)["KeyCount"] == 4
+
+    parquet = read_parquet(
+        s3, BUCKET, "bronze/parquet/transactions/dt=2026-11-05/transactions.parquet"
+    )
+    assert parquet.num_rows == len(first)
+    assert parquet.column("transaction_id").to_pylist() == [t["transaction_id"] for t in first]
